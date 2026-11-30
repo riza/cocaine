@@ -6,7 +6,8 @@
 
 <p align="center">
   Keep your machine awake. Like <code>caffeinate</code>, but with more kick.<br>
-  A tiny Rust CLI that prevents your computer from sleeping. Works on macOS, Linux and Windows.
+  A tiny Rust CLI that prevents your computer from sleeping. Works on macOS, Linux and Windows,<br>
+  and lives in the menu bar on macOS.
 </p>
 
 <p align="center">
@@ -28,6 +29,8 @@ brew install riza/tap/cocaine
 cargo install --git https://github.com/riza/cocaine.git
 ```
 
+Building needs a recent Rust toolchain: 1.92 is too old, 1.100 works.
+
 ### From release
 
 Download the latest binary for your platform from [Releases](https://github.com/riza/cocaine/releases), extract, and put it in your `$PATH`.
@@ -46,9 +49,17 @@ Download the latest binary for your platform from [Releases](https://github.com/
 
 ```
 cocaine [OPTIONS] [COMMAND]...
+cocaine [OPTIONS] <menubar|daemon>
 ```
 
 By default (no flags), cocaine prevents idle system sleep indefinitely until you hit Ctrl+C.
+
+### Commands
+
+| Command   | Platform | Description                                             |
+| --------- | -------- | ------------------------------------------------------- |
+| `menubar` | macOS    | Put cocaine in the menu bar, detached from the shell    |
+| `daemon`  | all      | Run cocaine in the background (`start`/`stop`/`status`) |
 
 ### Options
 
@@ -80,6 +91,34 @@ cocaine daemon stop
 ```
 
 The daemon writes a PID file to `~/.local/share/cocaine/cocaine.pid` (Linux/macOS) or `%APPDATA%\cocaine\cocaine.pid` (Windows).
+
+### Menu bar (macOS)
+
+`cocaine menubar` puts a bolt icon in the menu bar and returns to your shell right away; closing the terminal does not quit it. There is no Dock icon.
+
+```bash
+# Add cocaine to the menu bar (starts with sleep allowed)
+cocaine menubar
+
+# Start already awake for 1 hour, with "Keep Display Awake" checked
+cocaine menubar -d -t 3600
+
+# Prevent system sleep instead of idle sleep while awake
+cocaine menubar -s
+```
+
+| Menu item              | What it does                                                         |
+| ---------------------- | -------------------------------------------------------------------- |
+| *status line*          | `Sleep allowed`, `Awake for 12m 03s` or `Awake · 1h 02m 05s left`    |
+| **Keep Awake**         | Keep awake until turned off                                          |
+| **Keep Awake For ▸**   | Keep awake for 15 minutes, 30 minutes, 1 hour, 2 hours or 5 hours    |
+| **Turn Off**           | Let the machine sleep again                                          |
+| **Keep Display Awake** | Also keep the display on; can be toggled while awake                 |
+| **Quit cocaine**       | Remove the icon and release everything                               |
+
+The icon is a filled bolt while awake and a crossed-out bolt otherwise. During a timed session the time left (`1:02:05`, `4:59`) sits next to the icon; when it runs out, cocaine turns itself off and stays in the menu bar. Hover the icon to see what is being prevented.
+
+Picking a new duration while awake only changes when it ends. Each `cocaine menubar` adds its own icon, so run it once.
 
 ### Examples
 
@@ -119,7 +158,7 @@ cocaine uses native OS APIs on each platform to prevent sleep:
 | **Windows** | `SetThreadExecutionState`           | Sets `ES_SYSTEM_REQUIRED` / `ES_DISPLAY_REQUIRED` flags       |
 
 
-Assertions / inhibitors are automatically released when cocaine exits -- whether that's through Ctrl+C, a timeout, or a child command finishing.
+Assertions / inhibitors are automatically released when cocaine exits -- whether that's through Ctrl+C, a timeout, or a child command finishing. In the menu bar, they are held only while it shows awake, and released on **Turn Off**, when the time runs out, or on **Quit**.
 
 ### Verifying
 

@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod menubar;
 mod native;
 mod power;
 
@@ -42,10 +44,18 @@ struct Cli {
     /// Internal flag: run as background worker (do not use directly)
     #[arg(long, hide = true)]
     daemon_worker: bool,
+
+    /// Internal flag: run the menu bar app in this process (do not use directly)
+    #[cfg(target_os = "macos")]
+    #[arg(long, hide = true)]
+    menubar_worker: bool,
 }
 
 #[derive(Subcommand, Debug)]
 enum Subcommands {
+    /// Show cocaine in the macOS menu bar
+    #[cfg(target_os = "macos")]
+    Menubar,
     /// Run cocaine as a background daemon
     Daemon {
         #[command(subcommand)]
@@ -80,6 +90,18 @@ fn main() {
     // Internal daemon worker mode — called by `daemon start`
     if cli.daemon_worker {
         run_daemon_worker(&cli);
+        return;
+    }
+
+    #[cfg(target_os = "macos")]
+    if cli.menubar_worker {
+        menubar::run(cli.prevent_display_sleep, cli.prevent_system_sleep, cli.timeout);
+        return;
+    }
+
+    #[cfg(target_os = "macos")]
+    if let Some(Subcommands::Menubar) = &cli.subcommand {
+        menubar_start(&cli);
         return;
     }
 
@@ -280,8 +302,8 @@ fn libc_kill(pid: i32, sig: i32) -> i32 {
     unsafe { kill(pid, sig) }
 }
 
-fn build_worker_args(cli: &Cli) -> Vec<String> {
-    let mut args = vec!["--daemon-worker".to_string()];
+fn build_worker_args(cli: &Cli, worker_flag: &str) -> Vec<String> {
+    let mut args = vec![worker_flag.to_string()];
     if cli.prevent_display_sleep {
         args.push("-d".to_string());
     }
@@ -308,7 +330,7 @@ fn daemon_start(cli: &Cli) {
     }
 
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("cocaine"));
-    let args = build_worker_args(cli);
+    let args = build_worker_args(cli, "--daemon-worker");
 
     let child = Command::new(&exe)
         .args(&args)
@@ -371,6 +393,30 @@ fn daemon_stop() {
                 eprintln!("cocaine: failed to stop daemon (pid {pid})");
                 std::process::exit(1);
             }
+        }
+    }
+}
+
+/// Starts the menu bar app detached from the terminal, in its own process
+/// group so closing the terminal does not take it down.
+#[cfg(target_os = "macos")]
+fn menubar_start(cli: &Cli) {
+    use std::os::unix::process::CommandExt;
+
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("cocaine"));
+    let child = Command::new(&exe)
+        .args(build_worker_args(cli, "--menubar-worker"))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .process_group(0)
+        .spawn();
+
+    match child {
+        Ok(c) => eprintln!("cocaine: menu bar started (pid {})", c.id()),
+        Err(e) => {
+            eprintln!("cocaine: failed to start menu bar: {e}");
+            std::process::exit(1);
         }
     }
 }
